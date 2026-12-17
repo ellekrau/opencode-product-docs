@@ -185,6 +185,25 @@ mark{background:#ffe066;color:#000;border-radius:3px}
 .nores{display:none;padding:40px;text-align:center;color:var(--muted)}
 
 [data-theme="dark"] .hero,[data-theme="dark"] .dark-box{background:#1b1d36;border:1px solid var(--line)}
+/* visão geral */
+.cols{display:grid;gap:0 6px}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.col-h b{display:block;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.col-h small{font-size:12px;color:var(--faint)}
+.col-arrow{display:flex;justify-content:center;padding-top:70px}
+.dom{display:block;background:var(--surface);border:1px solid var(--line);border-top:4px solid;border-radius:14px;padding:14px 16px;color:var(--text);box-shadow:var(--shadow)}
+.dom:hover{text-decoration:none;border-color:var(--accent)}
+.dom .dtop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dom .dtop b{font:700 17px var(--head)}
+.st{font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;white-space:nowrap}
+.st.ok{background:var(--ok-soft);color:var(--ok)}.st.parcial{background:var(--warn-soft);color:var(--warn)}.st.falta{background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.rchip{font:11px var(--mono);border-radius:6px;padding:1px 7px;display:inline-block;margin:0 4px 4px 0}
+.dom .outs{border-top:1px dashed var(--line);padding-top:6px;margin-top:4px}
+.dom .outs div{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:4px}
+.dom .outs strong{color:var(--text);font-weight:600}
+.ext{display:flex;align-items:center;gap:10px;background:var(--warn-soft);border:1.5px dashed #e0a27f;border-radius:12px;padding:10px 14px}
+.ext .ei{width:30px;height:30px;border-radius:9px;background:#fdeee6;display:grid;place-items:center;flex:none}
+
 @media (max-width:860px){
   nav.side{display:none}.jbody{grid-template-columns:1fr}dl.gloss{grid-template-columns:1fr}
   .top{padding:12px 16px}.tabs{margin-left:0}.search{order:5;max-width:none;flex-basis:100%}
@@ -201,6 +220,7 @@ mark{background:#ffe066;color:#000;border-radius:3px}
 <header class="top">
   <div class="brand"><div class="logo" id="logo">P</div><div><b id="pname"></b><small id="pdate"></small></div></div>
   <div class="tabs" role="tablist">
+    <button role="tab" data-tab="geral" aria-selected="false" class="hidden">Visão geral</button>
     <button role="tab" data-tab="produto" aria-selected="true">Produto</button>
     <button role="tab" data-tab="tecnico" aria-selected="false">Técnico</button>
   </div>
@@ -211,6 +231,7 @@ mark{background:#ffe066;color:#000;border-radius:3px}
 <div class="layout">
   <nav class="side" id="nav" aria-label="Seções"></nav>
   <main>
+    <div data-panel="geral" id="geral" class="hidden"></div>
     <div data-panel="produto" id="produto"></div>
     <div data-panel="tecnico" id="tecnico" class="hidden"></div>
     <div class="nores" id="nores">Nada encontrado.</div>
@@ -220,7 +241,7 @@ mark{background:#ffe066;color:#000;border-radius:3px}
 <script>
 (function(){
 const D = JSON.parse(document.getElementById('docs-data').textContent);
-const P = D.product || {}, T = D.tech || {}, M = D.meta || {};
+const P = D.product || {}, T = D.tech || {}, M = D.meta || {}, S = D.system || {};
 
 /* ---------- helpers ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -281,10 +302,10 @@ document.getElementById('logo').textContent = (M.product || 'P').trim()[0].toUpp
 document.getElementById('sico').innerHTML = I('search','#a9abc9',14,2.5);
 
 /* ---------- sections ---------- */
-const SECS = { produto: [], tecnico: [] };
+const SECS = { geral: [], produto: [], tecnico: [] };
 const sec = (tab, id, title, lead, icon, color, count, body, extraCls='') => {
   if (!body) return '';
-  const SHORT = {'Com quem o produto conversa':'Integrações','Perguntas frequentes':'FAQ','Serviços e repositórios':'Serviços','Contratos e eventos':'Contratos','Como rodar localmente':'Como rodar','Riscos e dívidas técnicas':'Riscos'};
+  const SHORT = {'Com quem o produto conversa':'Integrações','Perguntas frequentes':'FAQ','Serviços e repositórios':'Serviços','Contratos e eventos':'Contratos','Como rodar localmente':'Como rodar','Riscos e dívidas técnicas':'Riscos','Conexões entre domínios':'Conexões'};
   SECS[tab].push({id, title: SHORT[title] || title, icon, color, count});
   return `<section class="doc ${extraCls}" id="${id}" data-title="${esc(title)}">
     <div class="sh"><div class="ic" style="background:${soft(color,14)}">${I(icon,color,20)}</div><div><h2>${esc(title)}</h2>${lead?`<p>${fmt(lead)}</p>`:''}</div></div>${body}</section>`;
@@ -395,6 +416,64 @@ if (openQ.length) {
 }
 document.getElementById('produto').innerHTML = prod;
 
+
+/* ===== VISÃO GERAL ===== */
+const TYPE = {SNS:'#1c7ed6',SQS:'#1c7ed6',Kafka:'#1c7ed6',HTTP:'#0b8f6a',Lambda:'#d9480f',Cron:'#5f3dc4',evento:'#1c7ed6'};
+const doms = arr(S.domains), conns = arr(S.connections);
+const internal = doms.filter(d=>!d.external), externals = doms.filter(d=>d.external);
+const domColor = new Map(internal.map((d,i)=>[d.id, d.color || PAL[i % PAL.length]]));
+externals.forEach(d=>domColor.set(d.id,'#d9480f'));
+const dname = id => (doms.find(d=>d.id===id)||{name:id}).name;
+let geral = '';
+if (internal.length) {
+  // colunas: caminho mais longo a partir de quem não recebe nada (ignora ciclos)
+  const ids = internal.map(d=>d.id), idset = new Set(ids);
+  const edges = conns.filter(c=>idset.has(c.from)&&idset.has(c.to)&&c.from!==c.to);
+  const col = Object.fromEntries(ids.map(id=>[id,0]));
+  for (let k=0;k<ids.length;k++) { let ch=false; edges.forEach(e=>{ if(col[e.to] < col[e.from]+1 && col[e.from]+1 < ids.length){ col[e.to]=col[e.from]+1; ch=true; } }); if(!ch) break; }
+  internal.forEach(d=>{ if (Number.isInteger(d.column) && d.column>=0) col[d.id]=d.column; });
+  const used = [...new Set(Object.values(col))].sort((a,b)=>a-b); const remap = Object.fromEntries(used.map((v,i)=>[v,i]));
+  Object.keys(col).forEach(k=>col[k]=remap[col[k]]);
+  const ncol = used.length;
+  const NAMES = {1:[['Sistema','']],2:[['Entrada','onde tudo começa'],['Saída','o que volta pras pessoas']],
+    3:[['Entrada','onde tudo começa'],['Núcleo','regras do negócio'],['Saída','o que volta pras pessoas']],
+    4:[['Entrada','onde tudo começa'],['Núcleo','regras do negócio'],['Processamento','o trabalho pesado'],['Saída','o que volta pras pessoas']]};
+  const cnames = arr(S.columns).length===ncol ? S.columns.map(c=>typeof c==='string'?[c,'']:[c.name,c.hint||'']) :
+    (NAMES[ncol] || Array.from({length:ncol},(_,i)=>[i===0?'Entrada':i===ncol-1?'Saída':'Camada '+(i+1),'']));
+  const stLabel = {ok:'doc completa',parcial:'doc parcial',falta:'sem doc'};
+  const dcard = d => { const c=domColor.get(d.id); const outs=conns.filter(x=>x.from===d.id);
+    return `<a class="dom searchable" href="${d.anchor?'#'+esc(d.anchor):'#p-mapa'}" data-go="produto" style="border-top-color:${c}">
+      <div class="dtop"><b>${esc(d.name)}</b>${d.status?`<span class="st ${esc(d.status)}">${stLabel[d.status]||esc(d.status)}</span>`:''}</div>
+      ${d.desc?`<div class="muted" style="font-size:13px;margin:4px 0 10px">${fmt(d.desc)}</div>`:''}
+      ${arr(d.repos).length?`<div>${arr(d.repos).map(r=>`<span class="rchip" style="color:${c};background:${soft(c)}">${esc(r)}</span>`).join('')}</div>`:''}
+      ${outs.length?`<div class="outs">${outs.map(o=>`<div>${I('arrow',c,13)}<span><strong>${esc(dname(o.to))}</strong>${o.what?' · '+esc(o.what):''}</span></div>`).join('')}</div>`:''}</a>`; };
+  const grid = Array.from({length:ncol},(_,i)=>`${i?`<div class="col-arrow">${I('arrow','#b5b3aa',22)}</div>`:''}<div class="col"><div class="col-h"><b>${esc(cnames[i][0])}</b><small>${esc(cnames[i][1])}</small></div>${internal.filter(d=>col[d.id]===i).map(dcard).join('')}</div>`).join('');
+  const tmpl = Array.from({length:ncol},()=> 'minmax(200px,1fr)').join(' 34px ');
+  const okN = internal.filter(d=>d.status==='ok').length, parN = internal.filter(d=>d.status==='parcial').length;
+  const pctDoc = Math.round((okN + parN/2) / internal.length * 100);
+  const repoN = new Set(internal.flatMap(d=>arr(d.repos))).size;
+  const gstats = [[internal.length,'domínios'],[repoN,'repositórios'],[conns.length,'conexões'],[externals.length,'parceiros de fora']].filter(s=>s[0]);
+  geral += `<section class="hero searchable">
+    <div class="eyebrow">${I('layers','#b9a8ff',13)} Visão geral do sistema</div>
+    <h1>${esc(S.title || 'Como tudo se liga')}</h1>
+    <p class="one">${fmt(S.summary || 'Os domínios do produto, da esquerda (onde a pessoa entra) para a direita (o que volta para ela). Clique num domínio para ver o detalhe.')}</p>
+    <div class="stats"><div class="hl"><b>${pctDoc}%</b><span>documentado</span></div>${gstats.map(([n,t])=>`<div><b>${n}</b><span>${t}</span></div>`).join('')}</div></section>`;
+  geral += sec('geral','g-mapa','Mapa do sistema','Cada bloco é um domínio. As setas mostram pra onde a informação vai.','layers','#4c5fd5',internal.length,
+    `<div class="card" style="background:var(--surface-2);padding:24px;overflow-x:auto"><div class="cols" style="grid-template-columns:${tmpl};min-width:${ncol*230}px">${grid}</div>
+    ${externals.length?`<div style="margin-top:22px;padding-top:18px;border-top:1px dashed var(--line)"><div class="label" style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px">Fora da empresa</div>
+    <div class="grid">${externals.map(d=>`<div class="ext searchable"><span class="ei">${I('cloud','#d9480f',16)}</span><div><b style="font-size:14px">${esc(d.name)}</b><div class="muted" style="font-size:12px">${fmt(d.desc||'')}</div></div></div>`).join('')}</div></div>`:''}</div>
+    <div class="legend"><span><span class="st ok">doc completa</span> <span class="st parcial">parcial</span> <span class="st falta">sem doc</span> quanto já foi documentado</span><span>A ordem das colunas sai das conexões</span></div>`);
+  const HOW = h => { const c = TYPE[h] || (/http/i.test(h)?'#0b8f6a':'#1c7ed6'); return `<span class="ctype" style="color:${c};background:${soft(c)}">${esc(h||'')}</span>`; };
+  geral += sec('geral','g-conexoes','Conexões entre domínios','Quem fala com quem e o que vai junto.','plug','#1c7ed6',conns.length,
+    conns.length ? `<div class="tablewrap"><table class="table" style="min-width:720px"><thead><tr><th>De</th><th></th><th>Para</th><th>O que vai</th><th>Como</th></tr></thead><tbody>
+    ${conns.map(c=>`<tr class="searchable"><td><strong>${esc(dname(c.from))}</strong></td><td>${I('arrow',domColor.get(c.from)||'#8a8980',15)}</td><td><strong>${esc(dname(c.to))}</strong></td><td class="muted">${fmt(c.what||'')}${conf(c)}${src(c)}</td><td>${HOW(c.how)}</td></tr>`).join('')}</tbody></table></div>` : '');
+  const allRepos = internal.flatMap(d=>arr(d.repos).map(r=>[r,d]));
+  geral += sec('geral','g-repos','Repositórios','Onde cada repositório entra no sistema.','server','#7048e8',allRepos.length,
+    allRepos.length ? `<div class="grid">${allRepos.map(([r,d])=>`<div class="card pad searchable" style="padding:14px 16px"><span class="rchip" style="color:${domColor.get(d.id)};background:${soft(domColor.get(d.id))}">${esc(r)}</span><div class="muted" style="font-size:13px">${esc(d.name)}</div></div>`).join('')}</div>` : '');
+}
+document.getElementById('geral').innerHTML = geral;
+if (internal.length) document.querySelector('[data-tab=geral]').classList.remove('hidden');
+
 /* ===== TÉCNICO ===== */
 const A = T.architecture || {};
 let tech = '';
@@ -409,7 +488,6 @@ tech += sec('tecnico','t-servicos','Serviços e repositórios',null,'server','#7
   <td>${fmt(s.responsibility)}${src(s)}</td><td class="mono" style="font-size:12px">${arr(s.inputs).map(esc).join('<br>')}</td><td class="mono" style="font-size:12px">${arr(s.outputs).map(esc).join('<br>')}</td><td class="mono" style="font-size:12px">${arr(s.dataStores).map(esc).join('<br>')}</td></tr>`}).join('')}
   </tbody></table></div>` : '');
 
-const TYPE = {SNS:'#1c7ed6',SQS:'#1c7ed6',Kafka:'#1c7ed6',HTTP:'#0b8f6a',Lambda:'#d9480f',Cron:'#5f3dc4'};
 const payload = p => `<pre>${esc(typeof p==='string'?p:JSON.stringify(p,null,2))
   .replace(/(&quot;[^&]*?&quot;)(\s*:)/g,'<span style="color:#b9a8ff">$1</span>$2')
   .replace(/:\s(&quot;[^&]*?&quot;)/g,': <span style="color:#8ce99a">$1</span>')
@@ -446,6 +524,13 @@ document.getElementById('tecnico').innerHTML = tech || '<p class="empty">Ainda s
 const nav = document.getElementById('nav');
 const pct = (a,b) => b ? Math.round(a/b*100) : 0;
 function sideExtra(tab){
+  if (tab==='geral' && internal.length) {
+    const p = d => d.status==='ok'?100:d.status==='parcial'?50:0;
+    const next = internal.find(d=>d.status==='parcial') || internal.find(d=>d.status!=='ok');
+    return `<div style="background:var(--ink);color:var(--ink-text);border-radius:14px;padding:14px;margin-top:18px"><div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-accent);margin-bottom:10px">Progresso da doc</div>
+      ${internal.map(d=>{const v=p(d),c=v===100?'#8ce99a':v?'#ffc078':'#8f91b5';return `<div style="margin-bottom:9px"><div style="display:flex;font-size:12px;margin-bottom:3px"><span style="display:inline-flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:3px;background:${domColor.get(d.id)}"></span>${esc(d.name)}</span><span style="margin-left:auto;font-weight:700;color:${c}">${v===100?'ok':v?v+'%':'—'}</span></div><div style="height:5px;border-radius:99px;background:#34365a"><div style="height:5px;border-radius:99px;width:${v}%;background:${c}"></div></div></div>`}).join('')}
+      ${next?`<div style="font-size:12px;color:var(--ink-muted);margin-top:8px;padding-top:8px;border-top:1px solid #34365a">Próxima sessão: <b style="color:#fff">${esc(next.name)}</b><br><span class="mono" style="font-size:11px;color:var(--ink-accent)">continua a doc</span></div>`:''}</div>`;
+  }
   if (tab==='produto' && stages.length) return `<div class="card" style="padding:14px 14px 10px;margin-top:18px;border-radius:14px"><div class="label" style="padding:0 0 6px">Etapas do produto</div>
     ${stages.map((s,i)=>`<a href="#${esc(s.journey||'p-mapa')}" style="padding:5px 0;border:0;color:var(--text);font-size:13px;margin:0"><span style="width:22px;height:22px;border-radius:50%;background:${s.color};color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;flex:none">${i+1}</span>${esc(s.name)}<span style="margin-left:auto;height:6px;width:${28+i*6}px;border-radius:99px;background:${soft(s.color,45)}"></span></a>`).join('')}</div>`;
   if (tab==='tecnico') {
@@ -463,7 +548,7 @@ function sideExtra(tab){
 let current = 'produto';
 function buildNav(){
   const list = SECS[current];
-  nav.innerHTML = `<div class="label">${current==='produto'?'Produto':'Técnico'}</div>` + list.map(s=>`<a href="#${s.id}" data-c="${s.color}">
+  nav.innerHTML = `<div class="label">${{geral:'Visão geral',produto:'Produto',tecnico:'Técnico'}[current]}</div>` + list.map(s=>`<a href="#${s.id}" data-c="${s.color}">
     <span class="tile" style="width:28px;height:28px;flex:none;border-radius:8px;display:grid;place-items:center;background:${soft(s.color,14)}">${I(s.icon,s.color,15)}</span>${esc(s.title)}
     ${s.count?`<span class="badge" style="${s.warn?'':`background:${soft(s.color,14)};color:${s.color}`}">${s.count}</span>`:''}</a>`).join('') + sideExtra(current);
 }
@@ -547,7 +632,7 @@ function renderMermaid(){
   s.onerror = ()=>els.forEach(e=>{e.style.whiteSpace='pre';e.style.fontFamily='var(--mono)';e.style.fontSize='12px'});
   document.head.appendChild(s);
 }
-show('produto');
+show(internal.length ? 'geral' : 'produto');
 })();
 </script>
 </body>

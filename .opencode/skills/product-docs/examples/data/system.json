@@ -1,0 +1,175 @@
+{
+ "title": "Como tudo se liga",
+ "domains": [
+  {
+   "id": "painel",
+   "name": "Painel do lojista",
+   "desc": "Onde o lojista entra, cria cobranças e vê o extrato.",
+   "repos": [
+    "web-painel",
+    "bff-painel"
+   ],
+   "status": "ok",
+   "column": 0
+  },
+  {
+   "id": "cadastro",
+   "name": "Cadastro",
+   "desc": "Cria e valida lojistas e pagadores.",
+   "repos": [
+    "customers-api",
+    "kyc-worker"
+   ],
+   "status": "ok",
+   "column": 1
+  },
+  {
+   "id": "cobranca",
+   "name": "Cobrança",
+   "desc": "Monta a cobrança e calcula juros e multa.",
+   "repos": [
+    "charges-api"
+   ],
+   "status": "ok",
+   "anchor": "j-emitir",
+   "column": 1
+  },
+  {
+   "id": "pagamentos",
+   "name": "Pagamentos",
+   "desc": "Fala com o banco: registra e recebe pagamentos.",
+   "repos": [
+    "bank-gateway",
+    "pix-gateway"
+   ],
+   "status": "ok",
+   "anchor": "j-pagar",
+   "column": 2
+  },
+  {
+   "id": "conciliacao",
+   "name": "Conciliação",
+   "desc": "Confere valores e credita o saldo.",
+   "repos": [
+    "settlement-worker",
+    "ledger-api"
+   ],
+   "status": "parcial",
+   "column": 2
+  },
+  {
+   "id": "avisos",
+   "name": "Avisos",
+   "desc": "Manda e-mail e WhatsApp.",
+   "repos": [
+    "notifier"
+   ],
+   "status": "falta",
+   "column": 3
+  },
+  {
+   "id": "relatorios",
+   "name": "Relatórios",
+   "desc": "Extratos e exportações.",
+   "repos": [
+    "reports-api"
+   ],
+   "status": "falta",
+   "column": 3
+  },
+  {
+   "id": "banco",
+   "name": "Banco parceiro",
+   "desc": "Registra boletos e Pix.",
+   "external": true
+  },
+  {
+   "id": "canais",
+   "name": "E-mail e WhatsApp",
+   "desc": "Entrega os avisos.",
+   "external": true
+  }
+ ],
+ "connections": [
+  {
+   "from": "painel",
+   "to": "cadastro",
+   "what": "pede cadastro",
+   "how": "HTTP",
+   "confidence": "alta",
+   "source": "bff-painel/src/customers.ts:14"
+  },
+  {
+   "from": "painel",
+   "to": "cobranca",
+   "what": "cria cobrança",
+   "how": "HTTP",
+   "confidence": "alta",
+   "source": "bff-painel/src/charges.ts:9"
+  },
+  {
+   "from": "cadastro",
+   "to": "cobranca",
+   "what": "lojista aprovado",
+   "how": "SNS",
+   "confidence": "alta",
+   "source": "inventory: merchant-approved-topic"
+  },
+  {
+   "from": "cobranca",
+   "to": "pagamentos",
+   "what": "cobrança criada",
+   "how": "SNS",
+   "confidence": "alta",
+   "source": "inventory: charge-created-topic"
+  },
+  {
+   "from": "cobranca",
+   "to": "avisos",
+   "what": "cobrança pronta",
+   "how": "SNS",
+   "confidence": "media",
+   "source": "inventory: charge-registered-topic"
+  },
+  {
+   "from": "pagamentos",
+   "to": "banco",
+   "what": "registra boleto",
+   "how": "HTTP",
+   "confidence": "alta",
+   "source": "bank-gateway/src/register.ts:40"
+  },
+  {
+   "from": "pagamentos",
+   "to": "conciliacao",
+   "what": "pagamento recebido",
+   "how": "SNS",
+   "confidence": "alta",
+   "source": "inventory: charge-paid-topic"
+  },
+  {
+   "from": "conciliacao",
+   "to": "relatorios",
+   "what": "saldo atualizado",
+   "how": "SQS",
+   "confidence": "media",
+   "source": "inventory: balance-updated-queue"
+  },
+  {
+   "from": "conciliacao",
+   "to": "avisos",
+   "what": "pagamento confirmado",
+   "how": "SNS",
+   "confidence": "media",
+   "source": "inventory: payment-confirmed-topic"
+  },
+  {
+   "from": "avisos",
+   "to": "canais",
+   "what": "envia mensagem",
+   "how": "HTTP",
+   "confidence": "alta",
+   "source": "notifier/src/channels.ts:12"
+  }
+ ]
+}

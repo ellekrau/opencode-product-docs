@@ -1,107 +1,109 @@
 ---
 name: product-docs
-description: Gera ou atualiza a documentação do produto em HTML (aba Produto sem jargão + aba Técnico), lendo um ou vários repositórios. Use quando pedirem para documentar o produto, entender o produto ponta a ponta, mapa do produto, jornadas, regras de negócio ou mapa de impacto.
+description: Gera, continua ou atualiza a documentação do produto em HTML (Visão geral do sistema, aba Produto sem jargão, aba Aplicações com upstream e downstream de cada uma, e aba Técnico), lendo uma pasta com vários repositórios. Use quando pedirem para documentar o produto ou uma aplicação, continuar a doc, ver como tudo se liga, jornadas, regras de negócio, upstream/downstream ou mapa de impacto.
 license: MIT
 compatibility: opencode
 ---
 
 # product-docs
 
-Você escreve **dados** (JSON). O script `scripts/build.mjs` monta o HTML.
-Nunca escreva HTML à mão. Nunca mude o `assets/template.html` sem pedido.
+Você escreve **dados** (JSON). Os scripts fazem o resto:
+- `scripts/inventory.mjs`: levanta os repos sem LLM.
+- `scripts/build.mjs`: valida os dados e monta o HTML.
 
-Antes de escrever, leia:
-- `references/schema.md`: formato exato dos dados.
-- `references/writing-guide.md`: como escrever a aba Produto.
-- Exemplo completo (fictício), só se tiver dúvida de formato: `examples/data/`.
+Nunca escreva HTML à mão. Nunca mude `assets/template.html` sem pedido.
+
+Leia antes de escrever dados: `references/schema.md` (formato) e `references/writing-guide.md` (como escrever para produto).
+Exemplo completo e fictício, só se tiver dúvida: `examples/data/`.
 
 ## Onde fica
 
-- Pasta com vários repos (workspace): `product-docs/` na raiz dessa pasta.
-- Um repo só: pergunte antes de criar a pasta dentro dele (pode não poder commitar).
-- Saída: `product-docs/data/{meta,product,tech}.json` e `product-docs/index.html`.
+- Raiz = a pasta onde o OpenCode foi aberto (ex.: `home-repo/`, com os repos em `projects/`).
+- Saída: `product-docs/data/*.json` e `product-docs/index.html` na raiz. Nunca dentro de um repo.
+- `<skill>` abaixo = a pasta desta skill (onde está este arquivo).
 
 ## Orçamento de tokens (importante)
 
-O orçamento é curto. Regras:
-- **Procure antes de ler.** `grep`/`glob` primeiro; leia só o trecho que importa.
-- Não leia inteiro arquivo com mais de 300 linhas. Leia por faixa.
-- Ignore: `node_modules`, `dist`, `build`, `bin`, `obj`, lockfiles, migrations antigas, arquivos gerados.
-- Se existir `graphify-out/` (ou `GRAPH_REPORT.md`), leia isso antes do código.
-- Um subagente por repo (ex.: `explore`), que devolve no máximo 40 linhas no formato do passo 2. O contexto principal só recebe resumos.
-- Atualização: só revisite o que mudou (passo 0).
+O orçamento é curto e a pasta pode ter **todos os repos da empresa**.
+- Nunca leia todos os repos. Trabalhe por **domínio**, um por sessão.
+- Ordem de leitura de um repo: relatório do graphify → README → grep → trecho de código. Pare quando tiver o que precisa.
+- Não leia arquivo com mais de 300 linhas inteiro. Ignore `node_modules`, `dist`, `bin`, `obj`, lockfiles, arquivos gerados.
+- Um subagente por repo (ex.: `explore`), que devolve no máximo 50 linhas no formato do passo D2.
 
-## Passo 0: criar ou atualizar?
+## Qual modo?
 
-- Se `product-docs/data/meta.json` existe: modo **atualizar**.
-  Para cada repo: `git -C <repo> log --oneline <commit-salvo>..HEAD --name-only`.
-  Só revise as partes ligadas aos arquivos que mudaram. Atualize `commit` e `updatedAt`.
-- Senão: modo **criar**, do passo 1 em diante.
+Leia só `product-docs/data/meta.json` (se existir) e decida:
 
-## Passo 1: inventário (barato)
+| Situação | Modo |
+|---|---|
+| Não existe `product-docs/data/` | **A. Mapa macro** |
+| Existe, e algum domínio em `system.json` não está `ok` | **D. Documentar um domínio** (o próximo, ou o que pedirem) |
+| Pediram uma aplicação específica | **D** só com esse repo |
+| Todos `ok` e pediram atualizar | **U. Atualizar** |
 
-Liste os repos. Para cada um, só isto:
-- `README*`, `package.json` / `*.csproj` / `go.mod` (nome, scripts, dependências que dizem algo: SDK da AWS, Kafka, ORM).
-- Pontos de entrada: rotas HTTP, handlers de fila/tópico, Lambdas, crons.
-  Dica de grep: `router\.|@(Get|Post|Put|Delete)|app\.(get|post)|\[Http(Get|Post)\]|handler|SQSEvent|subscribe|consumer|cron`.
-- Nomes de filas, tópicos e URLs: `grep -rE "(sqs|sns|queue|topic|arn:aws)" --include=*.{ts,js,cs,tf,yml,yaml,json}`.
-- Terraform: só nomes de recursos (`resource "aws_sqs_queue"`, `aws_sns_topic`, `aws_lambda_function`).
+Pedidos comuns: `documente o produto` (A, depois pergunta o domínio), `continua a doc` (D, próximo domínio), `documente o domínio X` ou `documente a aplicação Y` (D), `atualize a doc` (U).
 
-## Passo 2: fatos por repo (subagente)
+## A. Mapa macro (primeira sessão, barata)
 
-Peça a cada subagente este formato, e nada mais:
+1. Rode o inventário (sem LLM):
+   ```bash
+   node <skill>/scripts/inventory.mjs . product-docs/data/inventory.json
+   ```
+   Ele acha repos até 3 níveis abaixo (ex.: `projects/<repo>`) e registra stack, linha do README, graphify, commit e filas/tópicos citados. `links` = repos que citam o mesmo recurso (candidatos a conexão).
+2. Leia **só** o `inventory.json`. Se tiver muitos repos, leia por partes.
+3. Pergunte o escopo, uma vez: tudo que for do produto, ou só alguns domínios? Repos de outros times ficam de fora.
+4. Agrupe os repos do escopo em **domínios** (4 a 10), pelo nome, README e `links`. Repos de infra (`infra: true`) não viram domínio: só confirmam conexões.
+5. Escreva `system.json`: domínios (`status: "falta"`), parceiros de fora (`external: true`) e conexões a partir de `links` (`confidence: "media"`, `source: "inventory: <recurso>"`).
+6. Escreva `meta.json` (com `scope` e `repos`) e um `product.json` mínimo (`overview` e `oneLiner`).
+7. Rode o build (passo F). Responda com o caminho do HTML e a lista de domínios. Pergunte qual documentar primeiro (sugira o mais central).
 
-```
-REPO: <nome> | STACK: <linguagem/framework>
-FAZ: <1 frase>
-ENTRA: <rotas, filas, eventos que recebe>
-SAI: <eventos que publica, chamadas que faz>
-DADOS: <bancos/tabelas principais>
-ESTADOS: <enums/status de entidades + onde mudam, arquivo:linha>
-REGRAS: <regra -> arquivo:linha>   (máx. 15, as mais importantes)
-DÚVIDAS: <o que não ficou claro>
-```
+## D. Documentar um domínio (uma sessão por domínio)
 
-**Melhor fonte de regra de negócio: nomes de teste.**
-`grep -rhE "(it|test|describe|should|Fact|Theory)\(" <repo>/test* <repo>/src --include=*.{spec,test}.* | head -150`
-Um teste "não deve emitir boleto abaixo de 5 reais" é uma regra pronta.
+1. Pegue o domínio (pedido ou o próximo de `system.json` que não está `ok`; `parcial` antes de `falta`).
+2. Para cada repo do domínio, um subagente com esta instrução:
+   - Leia primeiro o relatório do graphify (`inventory.json` → `graphify`), se houver.
+   - Depois README e grep. Código só para confirmar regra ou contrato.
+   - Regras de negócio: os nomes de teste são a melhor fonte:
+     `grep -rhE "(it|test|describe|should|Fact|Theory)\(" <repo> --include=*.{spec,test}.* | head -150`
+   - Upstream = quem chama ou manda mensagem para este repo. Downstream = para quem ele chama ou publica. Para cada um: nome, como (HTTP, SNS, SQS, Lambda, Kafka, cron, banco compartilhado), o que vai, arquivo:linha.
+   - Devolva só isto:
+   ```
+   REPO: <nome> | STACK: <stack>
+   FAZ (produto): <1-2 frases sem jargão>
+   FAZ (técnico): <1 frase>
+   UPSTREAM: <quem -> como -> o que vem -> arquivo:linha>
+   DOWNSTREAM: <quem -> como -> o que vai -> arquivo:linha>
+   DADOS: <bancos/tabelas principais e se é dono ou só lê>
+   ESTADOS: <status de entidades + onde mudam, arquivo:linha>
+   REGRAS: <regra -> arquivo:linha>   (máx. 15)
+   RODAR: <comandos para subir local>
+   CUIDADOS: <o que quebra fácil, quem é afetado>
+   DÚVIDAS: <o que não ficou claro>
+   ```
+3. **Junte** (não sobrescreva) nos JSONs:
+   - `tech.json` → `services[]`: **uma entrada completa por aplicação** (ver `schema.md`), com `upstream` e `downstream`. Também contratos, fluxos e mapa de impacto (com `risk`).
+   - `product.json`: jornadas, etapas do `blueprint`, ciclos de vida, regras, glossário, perguntas em aberto.
+   - `system.json`: confirme ou corrija as conexões do domínio (`confidence: "alta"` com `source` real) e mude `status` para `ok` (ou `parcial`).
+   - `meta.json`: `repos[].commit` dos repos lidos e `updatedAt`.
+4. Rode o build (passo F). Responda: o que foi documentado, as 3 a 5 perguntas em aberto mais importantes e o próximo domínio (`continua a doc`).
 
-## Passo 3: tech.json primeiro
+## U. Atualizar
 
-Monte os fatos: serviços, contratos (quem publica → quem consome), fluxos (Mermaid), dados, infra, mapa de impacto.
-Ligue os contratos entre repos pelo nome da fila/tópico/rota. Ligação não confirmada = `confidence: "media"`.
+Para cada repo em `meta.json`: `git -C <path> log --oneline <commit>..HEAD --name-only`.
+Só revise o que mudou. Rode o inventário de novo se entrou repo novo. Atualize commits e `updatedAt`.
 
-## Passo 4: product.json (tradução)
-
-Traduza os fatos para a linguagem do negócio, nesta ordem:
-1. `overview` e `meta.oneLiner`: o que é, para quem, que problema resolve.
-2. `blueprint`: 4 a 8 etapas, o produto inteiro numa tela.
-3. `journeys`: uma por objetivo de usuário, com regras e exceções. `techFlow` aponta o fluxo técnico.
-4. `lifecycles`: a partir dos ESTADOS.
-5. `features`, `integrations`, `glossary` (com `techName`), `faq`.
-   No `tech.json`, preencha `impactMap[].risk` (alto, médio, baixo).
-6. Tudo que for dúvida ou confiança baixa vai para `openQuestions`.
-
-## Passo 5: gerar e checar
+## F. Gerar e checar
 
 ```bash
-node <pasta-desta-skill>/scripts/build.mjs product-docs/data
+node <skill>/scripts/build.mjs product-docs/data
 ```
 
-O script valida (sem LLM): links quebrados, regra sem fonte, jargão na aba Produto.
-Corrija os avisos e rode de novo. Pode sobrar aviso de jargão quando não houver outra palavra.
-
-O HTML é um arquivo só. Fontes e diagramas Mermaid vêm de CDN; sem internet, o layout continua e o diagrama aparece como texto.
-
-## Passo 6: responder
-
-Curto:
-- caminho do `index.html`;
-- a linha de contagem que o script imprime;
-- as 3 a 5 perguntas em aberto mais importantes, para levar ao time de produto.
+O script valida sem LLM: links quebrados, regra sem fonte, conexão com domínio inexistente, aplicação sem upstream ou downstream, jargão no texto de produto.
+Corrija os avisos e rode de novo. Pode sobrar aviso de jargão sem palavra melhor.
+O HTML é um arquivo só. Fontes e diagramas Mermaid vêm de CDN; sem internet, o diagrama aparece como texto.
 
 ## Não faça
 
-- Não invente regra para preencher seção. Seção vazia some do HTML.
-- Não copie segredo, token, URL interna com credencial, nem dado de cliente para os JSONs.
+- Não invente regra, conexão nem upstream/downstream. Dúvida vai para `openQuestions` ou `services[].questions`.
+- Não copie segredo, token, URL com credencial ou dado de cliente para os JSONs.
 - Não commite nada sem pedido.

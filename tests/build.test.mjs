@@ -98,3 +98,11 @@ test('só meta e product (sem tech.json) ainda gera', () => {
   assert.equal(r.code, 0);
   assert.match(r.out, /Técnico: 0 serviços/);
 });
+
+test('visão geral: conexão com domínio inexistente e status inválido geram aviso', () => {
+  const dir = tmpData({ 'system.json': s => { s.connections.push({ from: 'cobranca', to: 'fantasma', what: 'x', how: 'SNS' }); s.domains[0].status = 'quase'; } });
+  const r = run(dir, join(dir, 'x.html'));
+  assert.match(r.out, /conexão com domínio inexistente \(to\): fantasma/);
+  assert.match(r.out, /status deve ser ok, parcial ou falta/);
+  assert.match(r.out, /Visão geral: 9 domínios \(3 com doc completa\)/);
+});

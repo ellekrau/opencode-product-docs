@@ -23,7 +23,7 @@ const load = (name, required) => {
   catch (e) { console.error(`ERRO: JSON inválido em ${p}: ${e.message}`); process.exit(1); }
 };
 
-const docs = { meta: load('meta.json', true), product: load('product.json', true), tech: load('tech.json', false) };
+const docs = { meta: load('meta.json', true), product: load('product.json', true), tech: load('tech.json', false), system: load('system.json', false) };
 
 // ---------- validação barata (sem LLM) ----------
 const warn = [];
@@ -54,6 +54,18 @@ arr(P.features).forEach(f => arr(f.rules).forEach(r => checkRule(r, `funcionalid
 arr(T.flows).forEach(f => { if (f.journey && !journeyIds.has(f.journey)) warn.push(`fluxo ${f.id} aponta para jornada inexistente: ${f.journey}`); });
 arr(T.impactMap).forEach(r => arr(r.journeys).forEach(j => { if (!journeyIds.has(j)) warn.push(`mapa de impacto (${r.repo}) cita jornada inexistente: ${j}`); }));
 
+// visão geral do sistema
+const S = docs.system || {};
+const domIds = new Set(arr(S.domains).map(d => d.id));
+arr(S.domains).forEach(d => {
+  if (!d.id) warn.push(`domínio sem id: ${d.name}`);
+  if (d.status && !['ok', 'parcial', 'falta'].includes(d.status)) warn.push(`domínio ${d.id}: status deve ser ok, parcial ou falta`);
+});
+arr(S.connections).forEach(c => {
+  if (!domIds.has(c.from)) warn.push(`conexão com domínio inexistente (from): ${c.from}`);
+  if (!domIds.has(c.to)) warn.push(`conexão com domínio inexistente (to): ${c.to}`);
+});
+
 // jargão no lado de produto: avisa, não bloqueia
 const jargon = /\b(endpoint|payload|lambda|sqs|sns|kafka|handler|controller|microservi[cç]o|deploy|schema|query|api|webhook|dto|enum)\b/i;
 const scan = (o, path) => {
@@ -74,6 +86,7 @@ writeFileSync(out, tpl.replace('__TITLE__', title).replace('__DOCS_DATA__', json
 const n = a => arr(a).length;
 console.log(`OK  ${out}`);
 console.log(`Produto: ${n(P.personas)} personas · ${n(P.journeys)} jornadas · ${n(P.features)} funcionalidades · ${n(P.lifecycles)} ciclos · ${n(P.glossary)} termos · ${n(P.openQuestions)} perguntas em aberto`);
+if (n(S.domains)) { const ok = arr(S.domains).filter(d => d.status === 'ok').length; console.log(`Visão geral: ${n(S.domains)} domínios (${ok} com doc completa) · ${n(S.connections)} conexões`); }
 console.log(`Técnico: ${n(T.services)} serviços · ${n(T.contracts)} contratos · ${n(T.flows)} fluxos · ${n(T.impactMap)} repos no mapa de impacto`);
 console.log(`Regras: ${rules} (${rulesNoSrc} sem fonte, ${lowConf} com confiança baixa)`);
 if (warn.length) {

@@ -132,3 +132,38 @@ Listas aceitam string simples ou objeto `{ text, source, confidence }`.
 - Cada etapa do `blueprint` tem uma cor. Ela se repete em todo lugar: jornada (pela etapa ligada a ela), serviço (pela etapa onde aparece em `systems`) e mapa de impacto.
 - Estado `kind`: vazio = etapa normal (colorida), `final` = verde, `ended` = cinza tracejado (fim sem sucesso, ex.: cancelado), `error` = vermelho tracejado.
 - O menu lateral mostra contadores e, na aba Técnico, a **qualidade da doc**: regras com fonte, contratos com confiança alta e repos no mapa de impacto. Isso é calculado dos dados: não preencha à mão.
+
+## system.json (Visão geral do sistema)
+
+Quando existe, o HTML abre na aba **Visão geral**.
+
+```json
+{
+  "title": "Como tudo se liga (opcional)",
+  "summary": "opcional",
+  "domains": [
+    { "id": "cobranca", "name": "Cobrança", "desc": "Monta a cobrança e calcula juros.",
+      "repos": ["charges-api"], "status": "ok | parcial | falta",
+      "anchor": "j-emitir (opcional: id da jornada ou seção que o clique abre)",
+      "column": 1 },
+    { "id": "banco", "name": "Banco parceiro", "desc": "Registra boletos.", "external": true }
+  ],
+  "connections": [
+    { "from": "cobranca", "to": "pagamentos", "what": "cobrança criada", "how": "SNS | SQS | HTTP | Lambda | Kafka",
+      "confidence": "alta | media | baixa", "source": "arquivo:linha ou inventory: <recurso>" }
+  ],
+  "columns": ["Entrada", "Núcleo", "Processamento", "Saída"]
+}
+```
+
+- `what` em linguagem de negócio ("pagamento recebido"), sem jargão.
+- Colunas: sem `column`, o HTML calcula pela ordem das conexões (pode dar muitas colunas). Use `column` (0, 1, 2…) para agrupar em 3 a 5 colunas legíveis.
+- `status` alimenta o **Progresso da doc** no menu e a "próxima sessão".
+- `inventory.json` é gerado pelo `inventory.mjs`: não edite à mão.
+
+## meta.json (campos para várias sessões)
+
+```json
+{ "scope": "o que entrou no escopo, em uma frase",
+  "repos": [{ "name": "charges-api", "path": "projects/charges-api", "commit": "abc1234" }] }
+```

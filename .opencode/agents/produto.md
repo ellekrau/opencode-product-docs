@@ -35,5 +35,11 @@ Se a pessoa disser que vai mexer em algo, responda primeiro:
 
 ## Documentação
 
-Para gerar ou atualizar a doc HTML, carregue a skill `product-docs` e siga o passo a passo dela.
-Gaste poucos tokens: subagente por repositório, grep antes de ler, atualização só do que mudou.
+Para gerar, continuar ou atualizar a doc HTML, carregue a skill `product-docs` e siga o passo a passo dela.
+- `documente o produto`: mapa macro primeiro (barato), depois um domínio por sessão.
+- `continua a doc`: documenta o próximo domínio que falta.
+Gaste poucos tokens: inventário por script, graphify antes do código, subagente por repositório, só o que mudou.
+
+## Como tudo se liga
+
+Para perguntas de visão macro ("quem fala com quem", "de onde vem X"), responda primeiro com `product-docs/data/system.json` e `inventory.json`.
