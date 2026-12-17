@@ -1,6 +1,6 @@
 ---
 name: product-docs
-description: Gera, continua ou atualiza a documentação do produto em HTML (Visão geral do sistema, aba Produto sem jargão, aba Aplicações com upstream e downstream de cada uma, e aba Técnico), lendo uma pasta com vários repositórios. Use quando pedirem para documentar o produto ou uma aplicação, continuar a doc, ver como tudo se liga, jornadas, regras de negócio, upstream/downstream ou mapa de impacto.
+description: Gera, continua ou atualiza a documentação do produto em HTML (Visão geral do sistema, aba Produto sem jargão e aba Técnico, com upstream e downstream de cada aplicação nos dados), lendo uma pasta com vários repositórios. Use quando pedirem para documentar o produto ou uma aplicação, continuar a doc, ver como tudo se liga, jornadas, regras de negócio, upstream/downstream ou mapa de impacto.
 license: MIT
 compatibility: opencode
 ---
@@ -98,7 +98,8 @@ Só revise o que mudou. Rode o inventário de novo se entrou repo novo. Atualize
 node <skill>/scripts/build.mjs product-docs/data
 ```
 
-O script valida sem LLM: links quebrados, regra sem fonte, conexão com domínio inexistente, aplicação sem upstream ou downstream, jargão no texto de produto.
+O script valida sem LLM: links quebrados, regra sem fonte, conexão com domínio inexistente, jargão no texto de produto.
+A aba Aplicações ainda não existe no HTML: os dados de `services[]` (upstream, downstream etc.) já ficam salvos e aparecem quando ela chegar.
 Corrija os avisos e rode de novo. Pode sobrar aviso de jargão sem palavra melhor.
 O HTML é um arquivo só. Fontes e diagramas Mermaid vêm de CDN; sem internet, o diagrama aparece como texto.
 
