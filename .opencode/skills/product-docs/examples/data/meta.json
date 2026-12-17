@@ -1,0 +1,1 @@
+{"product":"Cobra Fácil","oneLiner":"Lojistas emitem cobranças por boleto e Pix e acompanham o pagamento sem ligar pro banco.","updatedAt":"2026-12-17","repos":[{"name":"charges-api"},{"name":"bank-gateway"},{"name":"notifier"},{"name":"settlement-worker"},{"name":"infra-billing"}]}

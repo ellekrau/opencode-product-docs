@@ -1,0 +1,411 @@
+{
+ "overview": {
+  "problem": "Pequenos lojistas perdem tempo emitindo boleto no site do banco e conferindo pagamento um por um.",
+  "value": "Uma cobrança criada em segundos, aviso automático pro cliente final e o dinheiro conciliado sozinho.",
+  "notDoes": "Não faz cobrança judicial nem negocia dívida. Não aceita cartão de crédito.",
+  "howItWorks": [
+   {
+    "title": "O lojista cria a cobrança",
+    "desc": "Informa valor, vencimento e quem vai pagar."
+   },
+   {
+    "title": "O banco registra o boleto e o Pix",
+    "desc": "Leva de segundos a alguns minutos."
+   },
+   {
+    "title": "O pagador recebe o aviso",
+    "desc": "Por e-mail e WhatsApp, com o boleto e o QR Code."
+   },
+   {
+    "title": "O pagador paga",
+    "desc": "Boleto ou Pix, até o vencimento ou com juros depois."
+   },
+   {
+    "title": "O dinheiro entra e é conciliado",
+    "desc": "A cobrança vira Paga e o valor vai para o saldo do lojista."
+   }
+  ]
+ },
+ "blueprint": {
+  "stages": [
+   {
+    "name": "Criar",
+    "goal": "Lojista monta a cobrança",
+    "journey": "j-emitir",
+    "customer": [
+     "Preenche valor e vencimento",
+     "Escolhe o pagador"
+    ],
+    "frontstage": [
+     "Tela Nova cobrança",
+     "Prévia do boleto"
+    ],
+    "backstage": [
+     "Valida valor e dados do pagador",
+     "Calcula juros e multa"
+    ],
+    "systems": [
+     "charges-api"
+    ],
+    "pains": [
+     "CPF inválido trava a criação"
+    ]
+   },
+   {
+    "name": "Registrar",
+    "goal": "Banco aceita a cobrança",
+    "journey": "j-emitir",
+    "customer": [
+     "Espera"
+    ],
+    "frontstage": [
+     "Status Em registro"
+    ],
+    "backstage": [
+     "Envia ao banco",
+     "Recebe a resposta"
+    ],
+    "systems": [
+     "bank-gateway",
+     "Banco parceiro"
+    ],
+    "pains": [
+     "Banco lento no fim do mês"
+    ]
+   },
+   {
+    "name": "Avisar",
+    "goal": "Pagador fica sabendo",
+    "customer": [
+     "—"
+    ],
+    "frontstage": [
+     "E-mail e WhatsApp com boleto e QR Code"
+    ],
+    "backstage": [
+     "Escolhe o canal",
+     "Reenvia se falhar"
+    ],
+    "systems": [
+     "notifier"
+    ],
+    "pains": [
+     "E-mail cai no spam"
+    ]
+   },
+   {
+    "name": "Pagar",
+    "goal": "Pagador quita",
+    "journey": "j-pagar",
+    "customer": [
+     "Paga por boleto ou Pix"
+    ],
+    "frontstage": [
+     "Comprovante do banco"
+    ],
+    "backstage": [
+     "Banco avisa o pagamento"
+    ],
+    "systems": [
+     "bank-gateway",
+     "Banco parceiro"
+    ],
+    "pains": [
+     "Boleto pago após cancelamento"
+    ]
+   },
+   {
+    "name": "Receber",
+    "goal": "Dinheiro no saldo",
+    "journey": "j-pagar",
+    "customer": [
+     "Vê a cobrança Paga"
+    ],
+    "frontstage": [
+     "Painel e extrato"
+    ],
+    "backstage": [
+     "Concilia o valor",
+     "Credita o saldo"
+    ],
+    "systems": [
+     "settlement-worker"
+    ],
+    "pains": [
+     "Pagamento parcial fica pendente"
+    ]
+   }
+  ]
+ },
+ "personas": [
+  {
+   "name": "Lojista",
+   "type": "Cliente",
+   "goal": "Receber dos clientes sem trabalho manual.",
+   "pains": [
+    "Conferir pagamento um por um",
+    "Esquecer de cobrar"
+   ]
+  },
+  {
+   "name": "Pagador",
+   "type": "Cliente do cliente",
+   "goal": "Pagar fácil, do jeito que preferir.",
+   "pains": [
+    "Boleto que não abre",
+    "Não saber o valor com juros"
+   ]
+  },
+  {
+   "name": "Time de suporte",
+   "type": "Interno",
+   "goal": "Responder rápido onde está uma cobrança.",
+   "pains": [
+    "Status sem explicação"
+   ]
+  }
+ ],
+ "journeys": [
+  {
+   "id": "j-emitir",
+   "name": "Emitir uma cobrança",
+   "actor": "Lojista",
+   "goal": "Mandar uma cobrança para o cliente.",
+   "techFlow": "f-emitir",
+   "steps": [
+    {
+     "title": "Preenche valor, vencimento e pagador",
+     "who": "Lojista"
+    },
+    {
+     "title": "Confere os dados",
+     "who": "Sistema",
+     "desc": "Valor mínimo, CPF/CNPJ e vencimento.",
+     "source": "charges-api/src/validate.ts:18"
+    },
+    {
+     "title": "Envia para o banco registrar",
+     "who": "Sistema"
+    },
+    {
+     "title": "Avisa o pagador",
+     "who": "Sistema",
+     "desc": "E-mail e WhatsApp, se tiver telefone."
+    }
+   ],
+   "rules": [
+    {
+     "text": "Valor mínimo de **R$ 5,00**.",
+     "source": "charges-api/src/validate.ts:22",
+     "confidence": "alta"
+    },
+    {
+     "text": "Vencimento no mínimo 1 dia útil à frente.",
+     "source": "charges-api/src/due-date.ts:9",
+     "confidence": "alta"
+    },
+    {
+     "text": "Sem data informada, vence em 3 dias úteis.",
+     "source": "charges-api/test/due-date.spec.ts:31",
+     "confidence": "alta"
+    }
+   ],
+   "exceptions": [
+    {
+     "text": "Se o banco recusar, a cobrança fica Recusada e o lojista vê o motivo.",
+     "source": "bank-gateway/src/register.ts:77",
+     "confidence": "alta"
+    },
+    {
+     "text": "Se o banco não responder em 10 minutos, tenta de novo até 3 vezes.",
+     "source": "infra-billing/sqs.tf:14",
+     "confidence": "media"
+    }
+   ]
+  },
+  {
+   "id": "j-pagar",
+   "name": "Receber um pagamento",
+   "actor": "Pagador",
+   "goal": "Quitar a cobrança.",
+   "techFlow": "f-pagar",
+   "steps": [
+    {
+     "title": "Abre o boleto ou o QR Code",
+     "who": "Pagador"
+    },
+    {
+     "title": "Paga no app do banco",
+     "who": "Pagador"
+    },
+    {
+     "title": "O banco avisa que foi pago",
+     "who": "Sistema"
+    },
+    {
+     "title": "Confere o valor e credita o saldo",
+     "who": "Sistema"
+    }
+   ],
+   "rules": [
+    {
+     "text": "Depois do vencimento: multa de 2% + juros de 1% ao mês.",
+     "source": "charges-api/src/fees.ts:5",
+     "confidence": "alta"
+    },
+    {
+     "text": "Valor pago a menor fica como Pago parcial e não credita.",
+     "source": "settlement-worker/src/reconcile.ts:40",
+     "confidence": "media"
+    }
+   ],
+   "exceptions": [
+    {
+     "text": "Pagamento de cobrança cancelada vira devolução manual.",
+     "confidence": "baixa"
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "id": "lc-cobranca",
+   "entity": "Cobrança",
+   "desc": "Todo boleto/Pix passa por estes estados.",
+   "states": [
+    {
+     "name": "Rascunho"
+    },
+    {
+     "name": "Em registro"
+    },
+    {
+     "name": "Aberta"
+    },
+    {
+     "name": "Vencida"
+    },
+    {
+     "name": "Paga",
+     "kind": "final"
+    },
+    {
+     "name": "Cancelada",
+     "kind": "ended"
+    },
+    {
+     "name": "Recusada",
+     "kind": "error"
+    }
+   ],
+   "transitions": [
+    {
+     "from": "Rascunho",
+     "to": "Em registro",
+     "trigger": "Lojista confirma",
+     "source": "charges-api/src/charge.ts:51",
+     "confidence": "alta"
+    },
+    {
+     "from": "Em registro",
+     "to": "Aberta",
+     "trigger": "Banco aceita",
+     "confidence": "alta"
+    },
+    {
+     "from": "Em registro",
+     "to": "Recusada",
+     "trigger": "Banco recusa",
+     "confidence": "alta"
+    },
+    {
+     "from": "Aberta",
+     "to": "Vencida",
+     "trigger": "Passa a data sem pagamento",
+     "confidence": "alta"
+    },
+    {
+     "from": "Aberta / Vencida",
+     "to": "Paga",
+     "trigger": "Banco confirma o pagamento",
+     "confidence": "alta"
+    },
+    {
+     "from": "Aberta",
+     "to": "Cancelada",
+     "trigger": "Lojista cancela",
+     "confidence": "alta"
+    }
+   ]
+  }
+ ],
+ "features": [
+  {
+   "id": "ft-lote",
+   "name": "Cobrança em lote",
+   "summary": "Sobe uma planilha e cria até 500 cobranças de uma vez.",
+   "whoUses": "Lojista",
+   "rules": [
+    {
+     "text": "Máximo de 500 linhas por arquivo.",
+     "source": "charges-api/src/batch.ts:12",
+     "confidence": "alta"
+    }
+   ]
+  },
+  {
+   "id": "ft-recorrente",
+   "name": "Cobrança recorrente",
+   "summary": "Cria a mesma cobrança todo mês, sozinha.",
+   "whoUses": "Lojista"
+  },
+  {
+   "id": "ft-lembrete",
+   "name": "Lembrete de vencimento",
+   "summary": "Avisa o pagador 2 dias antes de vencer.",
+   "whoUses": "Pagador"
+  }
+ ],
+ "integrations": [
+  {
+   "name": "Banco parceiro",
+   "whatFor": "Registra boletos, gera Pix e avisa os pagamentos."
+  },
+  {
+   "name": "WhatsApp",
+   "whatFor": "Envia o aviso de cobrança ao pagador."
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Conciliação",
+   "meaning": "Conferir se o valor pago bate com a cobrança.",
+   "techName": "reconcile"
+  },
+  {
+   "term": "Registro",
+   "meaning": "Quando o banco aceita o boleto e ele passa a valer.",
+   "techName": "registration"
+  },
+  {
+   "term": "Liquidação",
+   "meaning": "Quando o dinheiro cai de fato.",
+   "techName": "settlement"
+  }
+ ],
+ "faq": [
+  {
+   "q": "Dá para mudar o valor depois de emitir?",
+   "a": "Não. Cancele e emita outra.",
+   "source": "charges-api/src/charge.ts:88"
+  },
+  {
+   "q": "Quanto tempo leva para o dinheiro entrar?",
+   "a": "Pix: na hora. Boleto: 1 dia útil."
+  }
+ ],
+ "openQuestions": [
+  "O que acontece com boleto pago depois de cancelado? O código só registra um log.",
+  "Pagamento parcial: alguém do suporte resolve manualmente?"
+ ]
+}

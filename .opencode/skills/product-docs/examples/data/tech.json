@@ -1,0 +1,225 @@
+{
+ "architecture": {
+  "summary": "Cinco repos. Comunicação por eventos (SNS/SQS) e uma chamada HTTP ao banco.",
+  "diagram": "flowchart LR\n  UI[Painel] -->|HTTP| API[charges-api]\n  API -->|SNS charge-created| GW[bank-gateway]\n  GW -->|HTTP| BANK[(Banco parceiro)]\n  BANK -->|webhook| GW\n  GW -->|SNS charge-paid| SW[settlement-worker]\n  API -->|SNS charge-registered| NT[notifier]",
+  "decisions": [
+   {
+    "text": "Retentativa no registro via redrive da fila, não no código.",
+    "source": "infra-billing/sqs.tf:14"
+   }
+  ]
+ },
+ "services": [
+  {
+   "id": "s-api",
+   "name": "charges-api",
+   "repo": "charges-api",
+   "stack": "Node/Nest",
+   "responsibility": "Cria, cancela e consulta cobranças.",
+   "inputs": [
+    "POST /charges",
+    "POST /charges/batch"
+   ],
+   "outputs": [
+    "SNS charge-created"
+   ],
+   "dataStores": [
+    "Postgres charges"
+   ]
+  },
+  {
+   "id": "s-gw",
+   "name": "bank-gateway",
+   "repo": "bank-gateway",
+   "stack": ".NET 8",
+   "responsibility": "Fala com o banco: registro e webhooks.",
+   "inputs": [
+    "SQS charge-created",
+    "Webhook do banco"
+   ],
+   "outputs": [
+    "SNS charge-registered",
+    "SNS charge-paid"
+   ],
+   "dataStores": [
+    "DynamoDB bank-requests"
+   ]
+  },
+  {
+   "id": "s-nt",
+   "name": "notifier",
+   "repo": "notifier",
+   "stack": "Node/Lambda",
+   "responsibility": "Envia e-mail e WhatsApp.",
+   "inputs": [
+    "SQS charge-registered"
+   ],
+   "outputs": [
+    "E-mail",
+    "WhatsApp"
+   ],
+   "dataStores": []
+  },
+  {
+   "id": "s-sw",
+   "name": "settlement-worker",
+   "repo": "settlement-worker",
+   "stack": "Node",
+   "responsibility": "Concilia e credita o saldo.",
+   "inputs": [
+    "SQS charge-paid"
+   ],
+   "outputs": [
+    "Saldo do lojista"
+   ],
+   "dataStores": [
+    "Postgres ledger"
+   ]
+  }
+ ],
+ "contracts": [
+  {
+   "id": "c1",
+   "type": "SNS",
+   "name": "charge-created",
+   "producer": "charges-api",
+   "consumers": [
+    "bank-gateway"
+   ],
+   "purpose": "Pede o registro da cobrança.",
+   "payload": {
+    "chargeId": "uuid",
+    "amount": 1500,
+    "dueDate": "2026-12-20"
+   },
+   "confidence": "alta"
+  },
+  {
+   "id": "c2",
+   "type": "SNS",
+   "name": "charge-paid",
+   "producer": "bank-gateway",
+   "consumers": [
+    "settlement-worker",
+    "charges-api"
+   ],
+   "purpose": "Avisa que o banco confirmou o pagamento.",
+   "confidence": "alta"
+  },
+  {
+   "id": "c3",
+   "type": "HTTP",
+   "name": "POST /boletos (banco)",
+   "producer": "bank-gateway",
+   "consumers": [
+    "Banco parceiro"
+   ],
+   "confidence": "media"
+  }
+ ],
+ "flows": [
+  {
+   "id": "f-emitir",
+   "name": "Emitir cobrança",
+   "journey": "j-emitir",
+   "diagram": "sequenceDiagram\n  participant L as Lojista\n  participant A as charges-api\n  participant G as bank-gateway\n  participant B as Banco\n  L->>A: POST /charges\n  A-->>L: 201 Em registro\n  A->>G: SNS charge-created\n  G->>B: POST /boletos\n  B-->>G: registrado\n  G->>A: SNS charge-registered"
+  },
+  {
+   "id": "f-pagar",
+   "name": "Pagamento",
+   "journey": "j-pagar",
+   "diagram": "sequenceDiagram\n  participant B as Banco\n  participant G as bank-gateway\n  participant S as settlement-worker\n  B->>G: webhook pago\n  G->>S: SNS charge-paid\n  S->>S: concilia e credita"
+  }
+ ],
+ "impactMap": [
+  {
+   "repo": "charges-api",
+   "journeys": [
+    "j-emitir",
+    "j-pagar"
+   ],
+   "rules": [
+    "Valor mínimo",
+    "Cálculo de vencimento",
+    "Multa e juros"
+   ],
+   "watchOut": "Mudou status ou payload? O bank-gateway e o settlement-worker consomem.",
+   "risk": "alto"
+  },
+  {
+   "repo": "bank-gateway",
+   "journeys": [
+    "j-emitir",
+    "j-pagar"
+   ],
+   "rules": [
+    "Retentativa de registro"
+   ],
+   "watchOut": "Contrato com o banco é externo: teste em homologação.",
+   "risk": "alto"
+  },
+  {
+   "repo": "settlement-worker",
+   "journeys": [
+    "j-pagar"
+   ],
+   "rules": [
+    "Pagamento parcial"
+   ],
+   "watchOut": "Mexe em dinheiro do lojista.",
+   "risk": "médio"
+  },
+  {
+   "repo": "notifier",
+   "journeys": [
+    "j-emitir"
+   ],
+   "rules": [
+    "Reenvio de aviso"
+   ],
+   "watchOut": "Falha aqui não perde dinheiro, só atrasa o aviso.",
+   "risk": "baixo"
+  }
+ ],
+ "data": [
+  {
+   "store": "Postgres charges",
+   "kind": "SQL",
+   "owner": "charges-api",
+   "entities": [
+    "charge",
+    "payer",
+    "batch"
+   ]
+  },
+  {
+   "store": "Postgres ledger",
+   "kind": "SQL",
+   "owner": "settlement-worker",
+   "entities": [
+    "entry",
+    "balance"
+   ]
+  }
+ ],
+ "infra": [
+  "Terraform em infra-billing: filas, tópicos e Lambdas.",
+  "Ambientes: dev, hml, prd."
+ ],
+ "runbook": [
+  {
+   "text": "Subir dependências",
+   "cmd": "docker compose up -d"
+  },
+  {
+   "text": "Rodar a API",
+   "cmd": "cd charges-api && npm run start:dev"
+  }
+ ],
+ "risks": [
+  {
+   "text": "Pagamento após cancelamento sem tratamento automático.",
+   "source": "settlement-worker/src/reconcile.ts:88"
+  }
+ ]
+}
